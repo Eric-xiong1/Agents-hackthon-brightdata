@@ -182,7 +182,7 @@
   </div>
 </div>
 
-<script src="/location.js"></script>
+<script src="./location.js"></script>
 <script>
 /* Greedy Trip frontend (Member B) — voice + UI. All decisions happen on the backend. */
 const USER="demo_user";
@@ -363,8 +363,16 @@ const app={
 
   async startTrip(){
     const status=document.getElementById("locationStatus");
+    if(location.protocol==="file:"){
+      status.textContent="This page needs the Greedy Trip server. Run npm start, then open http://localhost:3000.";
+      return;
+    }
+    if(!window.GreedyLocation||typeof window.GreedyLocation.createLocationController!=="function"){
+      status.textContent="Location module failed to load. Refresh http://localhost:3000 and try again.";
+      return;
+    }
     status.textContent="Requesting precise location…";
-    this.locationController=GreedyLocation.createLocationController();
+    this.locationController=window.GreedyLocation.createLocationController();
     let first=true;
     try{
       await this.locationController.start(async position=>{
@@ -563,6 +571,10 @@ const app={
 };
 
 VoiceIO.init();
+if(location.protocol==="file:"){
+  document.getElementById("locationStatus").textContent=
+    "This file cannot connect to the API. Run npm start, then open http://localhost:3000.";
+}
 document.addEventListener("visibilitychange",()=>{
   if(!app.tripStarted||!app.gpsMode||!app.locationController)return;
   if(document.hidden)app.locationController.stop();

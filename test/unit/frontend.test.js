@@ -38,6 +38,13 @@ test("frontend loads the GPS controller and never hardcodes Powell Station", () 
   assert.doesNotMatch(html, /Powell Station/);
 });
 
+test("frontend explains file mode instead of throwing when the location bundle is unavailable", () => {
+  assert.match(html, /<script src="\.\/location\.js"><\/script>/);
+  assert.match(html, /location\.protocol==="file:"/);
+  assert.match(html, /window\.GreedyLocation/);
+  assert.match(html, /http:\/\/localhost:3000/);
+});
+
 test("frontend provides manual location fallback and live acceptance metrics", () => {
   assert.match(html, /manualLocation/);
   assert.match(html, /nearbyQuality/);
