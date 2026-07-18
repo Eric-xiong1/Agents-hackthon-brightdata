@@ -87,7 +87,7 @@ function makeBrightData(overrides = {}) {
       mode: overrides.mode || "cached",
       collector_configured: false,
       last_success_at: null,
-      last_error: null,
+      last_error: overrides.lastError || null,
       place_count: quality.place_count,
       category_count: quality.category_count,
       duration_ms: null,
@@ -418,6 +418,44 @@ test("GPS start-trip responds before background Bright Data collection completes
   await app.locals.nearbyCoordinator.waitForIdle("gps-user");
 });
 
+test("GPS start-trip recommends cached candidates immediately while live collection continues", async () => {
+  const gate = deferred();
+  const brightdata = makeBrightData({ collectNearby: () => gate.promise });
+  const app = createApp({ brightdata, moss: makeMoss() });
+
+  const started = await request(app).post("/api/start-trip").send({
+    user_id: "instant-user",
+    position: { latitude: 37.7749, longitude: -122.4194, accuracy: 20 },
+    radius: 2000,
+  });
+  const recommendation = await request(app).post("/api/recommend").send({
+    user_id: "instant-user",
+  });
+
+  assert.equal(started.body.candidates, 2);
+  assert.equal(started.body.nearby.source, "cache");
+  assert.equal(started.body.nearby.refresh_state, "started");
+  assert.equal(recommendation.body.ok, true);
+  assert.equal(recommendation.body.place.provenance, "cache");
+  assert.equal(app.locals.nearbyCoordinator.status("instant-user").in_flight, true);
+
+  gate.resolve({
+    places: [place({ place_id: "live", provenance: "brightdata" })],
+    quality: {
+      place_count: 1,
+      category_count: 1,
+      categories: ["art"],
+      radius_meters: 2000,
+      within_radius: true,
+      meets_target: false,
+    },
+    source: "brightdata",
+    duration_ms: 1,
+    snapshots: ["s_live"],
+  });
+  await app.locals.nearbyCoordinator.waitForIdle("instant-user");
+});
+
 test("invalid GPS coordinates return 400 without calling Bright Data", async () => {
   const brightdata = makeBrightData();
   const app = createApp({ brightdata, moss: makeMoss() });
@@ -468,6 +506,23 @@ test("nearby-status publishes a new live candidate version atomically", async ()
   assert.equal(response.body.nearby.source, "brightdata");
   assert.equal(response.body.candidates.length, 2);
   assert.equal(response.body.nearby.quality.place_count, 2);
+});
+
+test("nearby-status exposes a redacted Bright Data provider error", async () => {
+  const app = createApp({
+    brightdata: makeBrightData({
+      mode: "degraded",
+      lastError: "snapshot timed out after 180000ms",
+    }),
+    moss: makeMoss(),
+  });
+
+  const response = await request(app).get("/api/nearby-status").query({
+    user_id: "provider-error-user",
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.nearby.last_error, "snapshot timed out after 180000ms");
 });
 
 test("location responses round the user's precise GPS without changing provider coordinates", async () => {

@@ -169,6 +169,7 @@
         <div class="metric">Moss mode<b id="mossMode">in-memory</b></div>
         <div class="metric">Moss recall<b id="mossLatency">—</b></div>
         <div class="metric">Moss queue<b id="mossQueue">0</b></div>
+        <div class="metric metric-wide">Provider status<b id="nearbyError">background update pending</b></div>
         <div class="metric metric-wide">Applied memories<b id="mossApplied">none</b></div>
       </div>
     </div>
@@ -326,7 +327,14 @@ function renderNearby(n){
   document.getElementById("nearbyLastSuccess").textContent=n.last_success_at
     ? new Date(n.last_success_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})
     : "—";
-  document.getElementById("nearbyLatency").textContent=n.duration_ms==null?"collecting…":`${n.duration_ms}ms`;
+  document.getElementById("nearbyError").textContent=n.last_error
+    ? n.last_error
+    : (n.refresh_state==="refreshing"||n.refresh_state==="started"||n.refresh_state==="queued_latest"
+      ?"background update active"
+      :"OK");
+  document.getElementById("nearbyLatency").textContent=n.duration_ms==null
+    ? (n.source==="cache"?"live updating…":"collecting…")
+    : `${n.duration_ms}ms`;
 }
 function mossFlash(lines){
   if(!lines||!lines.length) return;
@@ -414,7 +422,9 @@ const app={
     say("sys","Trip started · "+label+" · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));
     const r=await api("start-trip",body);
     renderState(r);
-    say("sys",position?"🛰 Bright Data collection started in the background. Results will update automatically.":`🛰 Bright Data: ${r.candidates} candidate places loaded (${r.modes.brightdata})`);
+    say("sys",position
+      ?"🛰 Using cached places immediately; Bright Data live data updates in the background."
+      :`🛰 Bright Data: ${r.candidates} candidate places loaded (${r.modes.brightdata})`);
     this.startNearbyPolling();
     say("agent","Hey! I'm your Greedy Trip agent. No itinerary today — I'll just keep finding your single best next move.");
     this.phase="interview"; this.qIndex=0;

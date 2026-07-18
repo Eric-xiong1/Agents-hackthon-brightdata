@@ -183,7 +183,14 @@ function cachedPlaces() {
   return structuredClone(loadCache());
 }
 
-async function collectNearby({ latitude, longitude, accuracy, captured_at, radiusMeters } = {}) {
+async function collectNearby({
+  latitude,
+  longitude,
+  accuracy,
+  captured_at,
+  radiusMeters,
+  onProgress,
+} = {}) {
   const position = normalizePosition({ latitude, longitude, accuracy, captured_at });
   if (!position) throw new Error("invalid_position");
   const radius = positive(radiusMeters, cfg.radiusMeters);
@@ -205,22 +212,52 @@ async function collectNearby({ latitude, longitude, accuracy, captured_at, radiu
     snapshots.push(broad.snapshotId);
     let live = mergeNearbyPlaces([], broad.rows, position, radius);
     let quality = summarizeQuality(live, radius);
+    let degraded = false;
 
     if (!quality.meets_target) {
+      places = live;
+      lastAttemptOk = true;
+      lastSuccessAt = new Date().toISOString();
+      lastError = null;
+      lastMetrics = {
+        place_count: quality.place_count,
+        category_count: quality.category_count,
+        duration_ms: Date.now() - started,
+        snapshots: [...snapshots],
+      };
+      if (typeof onProgress === "function") {
+        try {
+          await onProgress({
+            places: structuredClone(live),
+            quality,
+            source: "brightdata",
+            duration_ms: lastMetrics.duration_ms,
+            snapshots: [...snapshots],
+            partial: true,
+          });
+        } catch { /* progress publication must not fail collection */ }
+      }
+
       const missing = missingCategoryQueries(live);
       if (missing.length) {
-        const targeted = await googleDiscovery.run(position, missing.map(category => CATEGORY_QUERIES[category]));
-        snapshots.push(targeted.snapshotId);
-        live = mergeNearbyPlaces(live, targeted.rows, position, radius);
-        quality = summarizeQuality(live, radius);
+        try {
+          const targeted = await googleDiscovery.run(position, missing.map(category => CATEGORY_QUERIES[category]));
+          snapshots.push(targeted.snapshotId);
+          live = mergeNearbyPlaces(live, targeted.rows, position, radius);
+          quality = summarizeQuality(live, radius);
+        } catch (error) {
+          degraded = true;
+          lastError = redact(error && error.message);
+          console.warn("[BrightData] targeted discovery failed; keeping broad live snapshot:", lastError);
+        }
       }
     }
     if (!live.length) throw new Error("Bright Data request failed: discovery returned 0 usable places");
 
     places = live;
-    lastAttemptOk = true;
+    lastAttemptOk = degraded ? false : true;
     lastSuccessAt = new Date().toISOString();
-    lastError = null;
+    if (!degraded) lastError = null;
     lastMetrics = {
       place_count: quality.place_count,
       category_count: quality.category_count,
@@ -233,6 +270,8 @@ async function collectNearby({ latitude, longitude, accuracy, captured_at, radiu
       source: "brightdata",
       duration_ms: lastMetrics.duration_ms,
       snapshots: [...snapshots],
+      partial: false,
+      degraded,
     };
   } catch (error) {
     lastAttemptOk = false;

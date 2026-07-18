@@ -83,7 +83,10 @@ function createApp({
   }
   const coordinator = refreshCoordinator || createRefreshCoordinator({
     intervalMs: refreshIntervalMs,
-    collect: request => BrightData.collectNearby(request),
+    collect: (request, _uid, progress) => BrightData.collectNearby({
+      ...request,
+      onProgress: progress,
+    }),
     publish: (userId, result, request) => {
       const active = sessions.get(userId);
       if (!active || !result || !Array.isArray(result.places)) return;
@@ -91,7 +94,7 @@ function createApp({
       active.nearby = {
         ...active.nearby,
         version: active.nearby.version + 1,
-        refresh_state: "idle",
+        refresh_state: result.partial ? "refreshing" : "idle",
         position: {
           latitude: request.latitude,
           longitude: request.longitude,
@@ -179,6 +182,9 @@ function createApp({
     let refreshState = "idle";
     if (position) {
       const radiusMeters = b.radius ? Number(b.radius) : 2000;
+      s.candidates = typeof BrightData.cachedPlaces === "function"
+        ? BrightData.cachedPlaces()
+        : [];
       const submission = coordinator.submit(id, {
         ...position,
         radiusMeters,
@@ -188,14 +194,8 @@ function createApp({
         ...s.nearby,
         refresh_state: submission.state,
         position,
-        quality: {
-          place_count: 0,
-          category_count: 0,
-          categories: [],
-          radius_meters: radiusMeters,
-          within_radius: false,
-          meets_target: false,
-        },
+        source: s.candidates.length ? "cache" : "none",
+        quality: summarizeQuality(s.candidates, radiusMeters),
       };
     } else {
       s.candidates = await BrightData.fetchNearby({
@@ -247,13 +247,14 @@ function createApp({
     const id = isStr(req.query.user_id, 64) ? req.query.user_id : "demo_user";
     const s = session(id);
     const providerState = coordinator.status(id);
+    const providerHealth = BrightData.health();
     res.json({
       ok: true,
       candidates: structuredClone(s.candidates),
       nearby: {
         ...publicNearby(s.nearby),
         in_flight: providerState.in_flight,
-        last_error: providerState.last_error,
+        last_error: providerState.last_error || providerHealth.last_error || null,
       },
       modes: { brightdata: BrightData.mode(), moss: Moss.mode() },
     });

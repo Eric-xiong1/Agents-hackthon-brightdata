@@ -190,6 +190,7 @@ test("Google Maps location discovery triggers, polls and downloads structured pl
 
 test("an insufficient broad result triggers one targeted missing-category batch", async () => {
   const triggerBodies = [];
+  const progressUpdates = [];
   let snapshot = 0;
   const fetchImpl = async (url, init = {}) => {
     const value = String(url);
@@ -223,8 +224,13 @@ test("an insufficient broad result triggers one targeted missing-category batch"
     latitude: 37.7749,
     longitude: -122.4194,
     radiusMeters: 2000,
+    onProgress: update => progressUpdates.push(update),
   });
 
+  assert.equal(progressUpdates.length, 1);
+  assert.equal(progressUpdates[0].partial, true);
+  assert.equal(progressUpdates[0].places.length, 1);
+  assert.deepEqual(progressUpdates[0].snapshots, ["s_1"]);
   assert.equal(triggerBodies.length, 2);
   assert.equal(triggerBodies[0].length, 1);
   assert.equal(triggerBodies[1].length, 4);
@@ -240,6 +246,50 @@ test("an insufficient broad result triggers one targeted missing-category batch"
   assert.equal(result.places.length, 5);
   assert.equal(result.quality.category_count, 5);
   assert.equal(result.quality.meets_target, false);
+});
+
+test("a targeted discovery failure keeps and returns the successful broad live snapshot", async t => {
+  t.mock.method(console, "warn", () => {});
+  let snapshot = 0;
+  const fetchImpl = async (url, init = {}) => {
+    const value = String(url);
+    if (value.includes("/trigger?")) {
+      snapshot += 1;
+      return jsonResponse({ snapshot_id: `s_${snapshot}` });
+    }
+    if (value.includes("/progress/s_1")) return jsonResponse({ status: "ready" });
+    if (value.includes("/snapshot/s_1")) {
+      return jsonResponse([
+        liveRow(1, "Coffee shop"),
+        liveRow(2, "Art gallery"),
+      ]);
+    }
+    if (value.includes("/progress/s_2")) {
+      return jsonResponse({ error: "upstream timeout" }, 504);
+    }
+    throw new Error(`unexpected URL: ${url}`);
+  };
+  BrightData.init({
+    env: {
+      BRIGHTDATA_API_KEY: "secret",
+      BRIGHTDATA_POLL_INTERVAL_MS: "1",
+      BRIGHTDATA_DISCOVERY_TIMEOUT_MS: "1000",
+    },
+    fetchImpl,
+  });
+
+  const result = await BrightData.collectNearby({
+    latitude: 37.7749,
+    longitude: -122.4194,
+    radiusMeters: 2000,
+  });
+
+  assert.equal(result.source, "brightdata");
+  assert.equal(result.degraded, true);
+  assert.equal(result.places.length, 2);
+  assert.deepEqual(result.snapshots, ["s_1"]);
+  assert.equal(BrightData.mode(), "degraded");
+  assert.match(BrightData.health().last_error, /504/);
 });
 
 test("collectNearby rejects invalid coordinates without making a provider request", async () => {

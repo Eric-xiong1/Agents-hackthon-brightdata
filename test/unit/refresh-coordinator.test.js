@@ -86,6 +86,31 @@ test("publishes successful snapshots atomically and records failures", async () 
   assert.ok(!coordinator.status("bob").last_error.includes("should-not-leak"));
 });
 
+test("publishes progressive snapshots while keeping the collection in flight", async () => {
+  const published = [];
+  let releaseFinal;
+  const finalGate = new Promise(resolve => { releaseFinal = resolve; });
+  const coordinator = createRefreshCoordinator({
+    collect: async (request, uid, progress) => {
+      progress({ places: [{ place_id: "broad" }], partial: true });
+      return finalGate;
+    },
+    publish: (uid, result) => published.push({ uid, result }),
+  });
+
+  coordinator.submit("progress-user", { latitude: 1, longitude: 2 }, { force: true });
+  await Promise.resolve();
+
+  assert.equal(published.length, 1);
+  assert.equal(published[0].result.partial, true);
+  assert.equal(coordinator.status("progress-user").in_flight, true);
+
+  releaseFinal({ places: [{ place_id: "final" }], partial: false });
+  await coordinator.waitForIdle("progress-user");
+  assert.equal(published.length, 2);
+  assert.equal(published[1].result.partial, false);
+});
+
 test("close stops accepting new work", async () => {
   const coordinator = createRefreshCoordinator({
     collect: async () => ({ places: [], quality: {} }),

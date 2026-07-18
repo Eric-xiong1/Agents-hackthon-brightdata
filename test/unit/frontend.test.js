@@ -53,6 +53,7 @@ test("frontend provides manual location fallback and live acceptance metrics", (
   assert.match(html, /nearbySource/);
   assert.match(html, /nearbyVersion/);
   assert.match(html, /nearbyLastSuccess/);
+  assert.match(html, /nearbyError/);
   assert.match(html, /locationAccuracy/);
   assert.match(html, /mossMode/);
   assert.match(html, /mossLatency/);
@@ -63,6 +64,8 @@ test("frontend refreshes location and polls nearby status", () => {
   assert.match(html, /location-refresh/);
   assert.match(html, /nearby-status/);
   assert.match(html, /live_data_loading/);
+  assert.match(html, /cached places immediately/i);
+  assert.match(html, /live data updates in the background/i);
 });
 
 test("ending a trip stops GPS and nearby polling before pushing Moss", () => {
