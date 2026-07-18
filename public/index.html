@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Greedy Trip — Your Best Next Move</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --panel:#ffffff; --panel2:#f0f3f8; --border:#dde3ea;
+    --text:#20262f; --dim:#68707c; --accent:#18a24c; --accent2:#2f6feb;
+    --warn:#b25f00; --danger:#d63b31; --purple:#7d4dc9;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',system-ui,-apple-system,sans-serif}
+  body{background:var(--bg);color:var(--text);min-height:100vh}
+  header{padding:14px 24px;border-bottom:1px solid var(--border);background:var(--panel);display:flex;align-items:center;gap:12px}
+  header .logo{font-size:22px;font-weight:800;letter-spacing:-.5px}
+  header .logo span{color:var(--accent)}
+  header .tagline{color:var(--dim);font-size:13px}
+  header .loc{margin-left:auto;font-size:12px;color:var(--accent2);background:#e8f0fe;padding:4px 10px;border-radius:20px}
+  .layout{display:grid;grid-template-columns:minmax(380px,1.05fr) minmax(340px,0.95fr);gap:16px;padding:16px 24px;max-width:1280px;margin:0 auto}
+  @media(max-width:900px){.layout{grid-template-columns:1fr}}
+
+  .phone{background:var(--panel);border:1px solid var(--border);border-radius:16px;display:flex;flex-direction:column;height:78vh;min-height:560px;overflow:hidden;box-shadow:0 4px 16px #0d245708}
+  .chat{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+  .msg{max-width:85%;padding:10px 14px;border-radius:14px;font-size:14.5px;line-height:1.45;animation:pop .18s ease}
+  @keyframes pop{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+  .msg.agent{background:var(--panel2);border:1px solid var(--border);align-self:flex-start;border-bottom-left-radius:4px}
+  .msg.user{background:var(--accent2);color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+  .msg.sys{align-self:center;background:none;border:1px dashed var(--border);color:var(--dim);font-size:12px;padding:6px 12px;border-radius:8px}
+
+  .reco-card{align-self:stretch;background:linear-gradient(160deg,#f0faf3,#eef4fc);border:1px solid #18a24c55;border-radius:14px;padding:14px 16px;animation:pop .25s ease}
+  .reco-card .photo{width:100%;height:150px;object-fit:cover;border-radius:10px;margin:8px 0;border:1px solid var(--border);background:var(--panel2)}
+  .reco-card .kicker{font-size:11px;letter-spacing:2px;color:var(--accent);font-weight:700}
+  .reco-card h3{font-size:19px;margin:4px 0 2px}
+  .reco-card .meta{color:var(--dim);font-size:13px;margin-bottom:8px}
+  .reco-card .why{font-size:13px;background:#ffffffcc;border-left:3px solid var(--accent);padding:8px 10px;border-radius:6px;margin-bottom:10px}
+  .reco-card .why b{color:var(--accent)}
+  .reco-card .btns{display:flex;gap:8px}
+  .reco-card .score-pill{float:right;background:#18a24c14;color:var(--accent);border:1px solid #18a24c44;font-size:12px;padding:2px 10px;border-radius:20px;font-weight:700}
+
+  button{cursor:pointer;border:none;border-radius:10px;font-size:14px;font-weight:600;padding:9px 16px;transition:filter .15s}
+  button:hover{filter:brightness(1.05)}
+  button:disabled{cursor:wait;opacity:.55;filter:none}
+  .btn-go{background:var(--accent);color:#fff;flex:1}
+  .btn-no{background:#fdecea;color:#b3261e;border:1px solid #d63b3144;flex:1}
+  .btn-big{background:var(--accent);color:#fff;font-size:17px;padding:14px 34px;border-radius:14px;box-shadow:0 4px 14px #18a24c33}
+  .btn-ghost{background:var(--panel2);color:var(--text);border:1px solid var(--border);font-size:12px;padding:7px 12px}
+
+  .inputbar{display:flex;gap:8px;padding:12px;border-top:1px solid var(--border);background:var(--panel)}
+  .inputbar input{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:10px 14px;font-size:14px;outline:none}
+  .inputbar input:focus{border-color:var(--accent2)}
+  .mic{width:44px;height:44px;border-radius:50%;background:var(--panel2);border:1px solid var(--border);color:var(--text);font-size:18px;flex:none}
+  .mic.listening{background:var(--danger);border-color:var(--danger);color:#fff;animation:pulse 1s infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 #d63b3155}50%{box-shadow:0 0 0 10px #d63b3100}}
+  .send{background:var(--accent2);color:#fff}
+  .langbtn{background:var(--panel2);border:1px solid var(--border);color:var(--dim);font-size:11px;padding:0 10px;border-radius:10px;flex:none}
+
+  .startwrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:30px}
+  .startwrap h2{font-size:26px}
+  .startwrap p{color:var(--dim);max-width:340px;line-height:1.5}
+  .voice-note{font-size:12px;color:var(--dim)}
+
+  .side{display:flex;flex-direction:column;gap:14px;height:78vh;min-height:560px;overflow-y:auto}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px 16px;box-shadow:0 2px 8px #0d245706}
+  .card h4{font-size:12px;letter-spacing:1.5px;color:var(--dim);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+  .badge{font-size:10px;padding:2px 8px;border-radius:10px;font-weight:700;letter-spacing:.5px}
+  .badge.moss{background:#f3edfd;color:var(--purple);border:1px solid #7d4dc944}
+  .badge.bd{background:#e8f0fe;color:var(--accent2);border:1px solid #2f6feb44}
+  .badge[data-mode="live"]{background:#e9f8ee;color:var(--accent);border-color:#18a24c55}
+  .badge[data-mode="degraded"]{background:#fff4e5;color:var(--warn);border-color:#b25f0055}
+  .badge[data-mode="cached"],.badge[data-mode="in-memory"]{background:#f0f3f8;color:var(--dim);border-color:var(--border)}
+  pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:11.5px;color:#0a3069;overflow-x:auto;font-family:Consolas,monospace;line-height:1.5}
+  .steps{display:flex;flex-direction:column;gap:6px}
+  .step{font-size:12.5px;color:var(--dim);display:flex;gap:8px;align-items:center;padding:4px 6px;border-radius:6px;transition:all .25s}
+  .step .dot{width:8px;height:8px;border-radius:50%;background:var(--border);flex:none}
+  .step.active{color:var(--text);background:var(--panel2)}
+  .step.active .dot{background:var(--warn);animation:pulse 1s infinite}
+  .step.done{color:var(--accent)}
+  .step.done .dot{background:var(--accent)}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{text-align:left;color:var(--dim);font-weight:600;padding:4px 6px;border-bottom:1px solid var(--border)}
+  td{padding:5px 6px;border-bottom:1px solid #eef1f5}
+  tr.top td{color:var(--accent);font-weight:700}
+  tr.dead td{color:#d63b3188;text-decoration:line-through}
+  .fb{background:#f7f2ff;border:1px solid #7d4dc944;border-radius:8px;padding:8px 10px;font-size:12px;color:#5b2fae;margin-top:8px;animation:pop .3s ease}
+  .memline{font-size:11.5px;color:var(--dim);padding:4px 6px;border-bottom:1px dashed var(--border)}
+
+  .demobar{position:sticky;bottom:0;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .demobar .lbl{font-size:11px;color:var(--dim);letter-spacing:1px;margin-right:4px}
+  .btn-sim{background:#fff6e6;color:var(--warn);border:1px solid #b25f0044;font-size:12px;padding:7px 12px}
+  .btn-danger{background:#fdecea;color:var(--danger);border:1px solid #d63b3144;font-size:12px;padding:7px 12px}
+  .location-status{font-size:12px;color:var(--dim);margin-top:12px;max-width:280px}
+  .manual-location{display:none;margin-top:10px;gap:6px;width:min(320px,90%)}
+  .manual-location input{flex:1;min-width:0;border:1px solid var(--border);border-radius:9px;padding:9px 10px;font:inherit}
+  .quality-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;font-size:11.5px}
+  .metric{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px}
+  .metric b{display:block;font-size:14px;color:var(--text);margin-top:2px}
+  .metric-wide{grid-column:1/-1}
+  .quality-pass{color:var(--accent)!important}.quality-warn{color:var(--warn)!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Greedy<span>Trip</span></div>
+  <div class="tagline">Most agents plan your day. We find your best next move.</div>
+  <div class="loc" id="locChip">📍 Waiting for current location</div>
+</header>
+
+<div class="layout">
+  <div class="phone">
+    <div class="chat" id="chat">
+      <div class="startwrap" id="startWrap">
+        <div style="font-size:44px">🎧</div>
+        <h2>Ready to explore<br>without a plan?</h2>
+        <p>Put on your headphones. I'll learn what you like, watch what's happening around you, and always pick your single best next move.</p>
+        <button class="btn-big" onclick="app.startTrip()">Start Trip</button>
+        <div class="location-status" id="locationStatus">Your browser will ask permission to use your current location.</div>
+        <div class="manual-location" id="manualLocationWrap">
+          <input id="manualLocation" placeholder="Enter an address or neighborhood">
+          <button class="btn-go" onclick="app.startManualTrip()">Use address</button>
+        </div>
+        <div class="voice-note" id="voiceNote">🎙 Voice: checking…</div>
+      </div>
+    </div>
+    <div class="inputbar" id="inputBar" style="display:none">
+      <button class="mic" id="micBtn" title="Tap to talk" onclick="app.toggleMic()">🎙</button>
+      <button class="langbtn" id="langBtn" title="Voice input language" onclick="VoiceIO.switchLang()">EN</button>
+      <input id="textIn" placeholder="Say it or type it…" onkeydown="if(event.key==='Enter')app.submitText()">
+      <button class="send" onclick="app.submitText()">➤</button>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <h4>AGENT PIPELINE</h4>
+      <div class="steps" id="steps">
+        <div class="step"><div class="dot"></div>Recalling your preferences with <b>&nbsp;Moss</b></div>
+        <div class="step"><div class="dot"></div>Checking live place data with <b>&nbsp;Bright Data</b></div>
+        <div class="step"><div class="dot"></div>Scoring nearby candidates</div>
+        <div class="step"><div class="dot"></div>Choosing your best next move</div>
+      </div>
+    </div>
+    <div class="card">
+      <h4>USER MEMORY <span class="badge moss" id="mossBadge" data-mode="in-memory">MOSS · in-memory</span></h4>
+      <pre id="mossView">{ "status": "no profile yet" }</pre>
+      <div id="memList"></div>
+      <div id="fbLog"></div>
+    </div>
+    <div class="card">
+      <h4>GREEDY SCOREBOARD <span class="badge bd" id="bdBadge" data-mode="cached">BRIGHT DATA · cached</span></h4>
+      <table>
+        <thead><tr><th>Candidate</th><th>Walk</th><th>Open</th><th style="text-align:right">Score</th></tr></thead>
+        <tbody id="scoreBody"><tr><td colspan="4" style="color:var(--dim)">Waiting for trip start…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h4>LIVE DATA ACCEPTANCE</h4>
+      <div class="quality-grid">
+        <div class="metric">Quality<b id="nearbyQuality" class="quality-warn">Waiting</b></div>
+        <div class="metric">Refresh<b id="nearbyRefresh">idle</b></div>
+        <div class="metric">Places<b id="nearbyCount">0 / 20</b></div>
+        <div class="metric">Categories<b id="nearbyCategories">0 / 4</b></div>
+        <div class="metric">Radius<b id="nearbyRadius">2.0 km</b></div>
+        <div class="metric">Source<b id="nearbySource">none</b></div>
+        <div class="metric">Version<b id="nearbyVersion">0</b></div>
+        <div class="metric">Location<b id="locationAccuracy">waiting</b></div>
+        <div class="metric">Last success<b id="nearbyLastSuccess">—</b></div>
+        <div class="metric">Bright Data time<b id="nearbyLatency">—</b></div>
+        <div class="metric">Moss mode<b id="mossMode">in-memory</b></div>
+        <div class="metric">Moss recall<b id="mossLatency">—</b></div>
+        <div class="metric">Moss queue<b id="mossQueue">0</b></div>
+        <div class="metric metric-wide">Applied memories<b id="mossApplied">none</b></div>
+      </div>
+    </div>
+    <div class="demobar">
+      <span class="lbl">DEMO CONTROLS</span>
+      <button class="btn-sim" onclick="app.simulateArrival()">📍 Simulate: arrived / moved</button>
+      <button class="btn-danger" onclick="app.simulateClosure()">🚫 Simulate: destination closed</button>
+      <button class="btn-ghost" onclick="app.endTrip()">■ End trip</button>
+      <button class="btn-ghost" onclick="location.reload()">↺ Reset</button>
+    </div>
+  </div>
+</div>
+
+<script src="/location.js"></script>
+<script>
+/* Greedy Trip frontend (Member B) — voice + UI. All decisions happen on the backend. */
+const USER="demo_user";
+let pendingRequests=0;
+function setBusy(busy){
+  pendingRequests=Math.max(0,pendingRequests+(busy?1:-1));
+  document.body.dataset.busy=pendingRequests?"true":"false";
+  document.querySelectorAll("button").forEach(button=>{button.disabled=pendingRequests>0;});
+}
+async function api(p,body){
+  setBusy(true);
+  try{
+    const response=await fetch("/api/"+p,{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({user_id:USER,...(body||{})})
+    });
+    const data=await response.json().catch(()=>({ok:false,error:"invalid_response"}));
+    if(!response.ok) throw new Error(data.error||("HTTP "+response.status));
+    return data;
+  }finally{setBusy(false);}
+}
+async function apiGet(p){
+  const response=await fetch("/api/"+p);
+  const data=await response.json().catch(()=>({ok:false,error:"invalid_response"}));
+  if(!response.ok) throw new Error(data.error||("HTTP "+response.status));
+  return data;
+}
+window.addEventListener("unhandledrejection",event=>{
+  event.preventDefault();
+  say(null,"⚠️ Request failed: "+(event.reason&&event.reason.message||"service unavailable")+". You can keep using text input and retry.",false);
+});
+
+/* ---------------- Voice IO ---------------- */
+const VoiceIO = {
+  rec:null, listening:false, ttsOn:true, lang:"en-US",
+  init(){
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    const note=document.getElementById("voiceNote");
+    if(SR){
+      this.rec=new SR(); this.rec.lang=this.lang; this.rec.interimResults=false; this.rec.maxAlternatives=1;
+      this.rec.onresult=e=>{const t=e.results[0][0].transcript; document.getElementById("textIn").value=t; app.submitText();};
+      this.rec.onend=()=>{this.listening=false; document.getElementById("micBtn").classList.remove("listening");};
+      this.rec.onerror=e=>{
+        this.listening=false; document.getElementById("micBtn").classList.remove("listening");
+        const tips={
+          "not-allowed":"麦克风被禁用 — 点击地址栏右侧的 🎤 图标允许麦克风，然后重试",
+          "service-not-allowed":"浏览器禁止了语音服务 — 请用 Chrome 打开 http://localhost:3000",
+          "network":"语音识别需要联网（Chrome 的识别在云端），检查网络后重试",
+          "no-speech":"没听到声音，再试一次，说话离麦克风近一点",
+          "audio-capture":"找不到麦克风设备 — 检查系统麦克风设置",
+          "aborted":"录音被中断，再点一次麦克风即可"
+        };
+        say(null,"🎙 "+(tips[e.error]||("语音出错: "+e.error)),false);
+      };
+      note.textContent="🎙 Voice ready — tap the mic to talk. First use: allow microphone access. (Text input always works)";
+    } else note.textContent="⌨️ Voice not supported in this browser — use Chrome for voice, text input enabled";
+  },
+  switchLang(){
+    this.lang=this.lang==="en-US"?"zh-CN":"en-US";
+    if(this.rec) this.rec.lang=this.lang;
+    document.getElementById("langBtn").textContent=this.lang==="en-US"?"EN":"中文";
+    say(null,this.lang==="en-US"?"Voice input language: English":"语音输入已切换为中文（Agent 仍用英文回答）",false);
+  },
+  toggle(){
+    if(!this.rec) return say(null,"Voice isn't available here — just type instead.",false);
+    if(this.listening){this.rec.stop();return;}
+    window.speechSynthesis&&speechSynthesis.cancel();
+    this.listening=true; document.getElementById("micBtn").classList.add("listening");
+    try{ this.rec.start(); }catch(err){ this.listening=false; document.getElementById("micBtn").classList.remove("listening"); }
+  },
+  speak(text){
+    if(!this.ttsOn||!window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text); u.lang="en-US"; u.rate=1.02;
+    speechSynthesis.speak(u);
+  }
+};
+
+/* ---------------- UI helpers ---------------- */
+const chat=document.getElementById("chat");
+function say(cls,text,speak=true){
+  const d=document.createElement("div"); d.className="msg "+(cls||"sys"); d.textContent=text;
+  chat.appendChild(d); chat.scrollTop=chat.scrollHeight;
+  if(cls==="agent"&&speak) VoiceIO.speak(text);
+  return d;
+}
+function setModeBadge(id,label,mode){
+  const badge=document.getElementById(id);
+  badge.textContent=label+" · "+mode;
+  badge.dataset.mode=mode;
+}
+function renderState(st){
+  if(!st) return;
+  if(st.profile) document.getElementById("mossView").textContent=JSON.stringify(st.profile,null,2);
+  if(st.modes){
+    setModeBadge("mossBadge","MOSS",st.modes.moss);
+    setModeBadge("bdBadge","BRIGHT DATA",st.modes.brightdata);
+    document.getElementById("mossMode").textContent=st.modes.moss;
+  }
+  if(st.moss_docs){
+    const ml=document.getElementById("memList"); ml.innerHTML="";
+    st.moss_docs.slice(-5).reverse().forEach(d=>{
+      const el=document.createElement("div"); el.className="memline"; el.textContent="🧠 "+d.text; ml.appendChild(el);
+    });
+  }
+  if(st.scoreboard) renderScoreboard(st.scoreboard);
+  if(st.nearby) renderNearby(st.nearby);
+  if(st.moss_recall){
+    document.getElementById("mossLatency").textContent=`${st.moss_recall.duration_ms}ms · ${st.moss_recall.source}${st.moss_recall.timed_out?" fallback":""}`;
+  }else if(st.moss_health&&st.moss_health.last_recall){
+    const m=st.moss_health.last_recall;
+    document.getElementById("mossLatency").textContent=`${m.duration_ms}ms · ${m.source}`;
+  }
+  if(st.moss_health) document.getElementById("mossQueue").textContent=String(st.moss_health.pending_writes||0);
+  if(st.moss_health&&st.moss_health.configured===false){
+    document.getElementById("mossMode").textContent="in-memory · credentials missing";
+  }
+  if(st.appliedMemories){
+    document.getElementById("mossApplied").textContent=st.appliedMemories.length
+      ? `${st.appliedMemories.length} · ${st.appliedMemories.map(memory=>memory.id).join(", ")}`
+      : "none";
+  }
+}
+function renderNearby(n){
+  if(!n)return;
+  const q=n.quality||{};
+  const pass=!!q.meets_target;
+  const quality=document.getElementById("nearbyQuality");
+  quality.textContent=pass?"PASS":"NOT READY";
+  quality.className=pass?"quality-pass":"quality-warn";
+  document.getElementById("nearbyRefresh").textContent=n.refresh_state||"idle";
+  document.getElementById("nearbyCount").textContent=`${q.place_count||0} / 20`;
+  document.getElementById("nearbyCategories").textContent=`${q.category_count||0} / 4`;
+  document.getElementById("nearbyRadius").textContent=`${((q.radius_meters||2000)/1000).toFixed(1)} km`;
+  document.getElementById("nearbySource").textContent=n.source||"none";
+  document.getElementById("nearbyVersion").textContent=String(n.version||0);
+  document.getElementById("locationAccuracy").textContent=n.position
+    ? `GPS ±${Math.round(n.position.accuracy||0)}m`
+    : "manual address";
+  document.getElementById("nearbyLastSuccess").textContent=n.last_success_at
+    ? new Date(n.last_success_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})
+    : "—";
+  document.getElementById("nearbyLatency").textContent=n.duration_ms==null?"collecting…":`${n.duration_ms}ms`;
+}
+function mossFlash(lines){
+  if(!lines||!lines.length) return;
+  const el=document.createElement("div"); el.className="fb";
+  el.innerHTML="💾 <b>Memory updated · Moss sync queued</b><br>"+lines.map(l=>"→ "+l).join("<br>");
+  document.getElementById("fbLog").prepend(el);
+}
+function renderScoreboard(board){
+  const tb=document.getElementById("scoreBody"); tb.innerHTML="";
+  board.slice(0,6).forEach((r,i)=>{
+    const tr=document.createElement("tr");
+    tr.className=r.total<=-999?"dead":(i===0?"top":"");
+    const open=r.open===true?"✅":r.open===false?"❌":"?";
+    tr.innerHTML=`<td>${r.name}</td><td>${r.walk}m</td><td>${open}</td><td style="text-align:right">${r.total<=-999?"—":r.total}</td>`;
+    tb.appendChild(tr);
+  });
+}
+async function pipeline(){
+  const steps=[...document.querySelectorAll(".step")];
+  steps.forEach(s=>s.className="step");
+  for(const s of steps){ s.classList.add("active"); await sleep(380); s.classList.remove("active"); s.classList.add("done"); }
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------------- App state machine ---------------- */
+const app={
+  phase:"idle", qIndex:0, current:null, tripStarted:false, gpsMode:false,
+  locationController:null, nearbyPoll:null, lastNearbyVersion:0, waitingForLive:false,
+  questions:[
+    "First, quick question — what sounds better today: art, food, technology, or hidden places?",
+    "Do you feel like walking a lot, or should I keep things close?",
+    "Last one — lively and buzzing, or quiet and calm?"
+  ],
+
+  async startTrip(){
+    const status=document.getElementById("locationStatus");
+    status.textContent="Requesting precise location…";
+    this.locationController=GreedyLocation.createLocationController();
+    let first=true;
+    try{
+      await this.locationController.start(async position=>{
+        if(first){
+          first=false; this.gpsMode=true;
+          await this.beginTrip({position,radius:2000});
+        }else if(this.tripStarted&&!document.hidden){
+          await this.refreshLocation(position);
+        }
+      },error=>this.locationFailed(error));
+    }catch(error){
+      this.locationFailed(error);
+    }
+  },
+
+  locationFailed(error){
+    const status=document.getElementById("locationStatus");
+    if(status) status.textContent="Location permission failed. Enter an address to continue.";
+    const manual=document.getElementById("manualLocationWrap");
+    if(manual) manual.style.display="flex";
+    this.gpsMode=false;
+  },
+
+  async startManualTrip(){
+    const input=document.getElementById("manualLocation");
+    const location=input.value.trim();
+    if(!location){document.getElementById("locationStatus").textContent="Please enter an address or neighborhood.";return;}
+    if(this.locationController)this.locationController.stop();
+    await this.beginTrip({location,radius:2000});
+  },
+
+  async beginTrip(body){
+    document.getElementById("startWrap").remove();
+    document.getElementById("inputBar").style.display="flex";
+    this.tripStarted=true;
+    const position=body.position;
+    const label=position?`${position.latitude.toFixed(4)}, ${position.longitude.toFixed(4)} ±${Math.round(position.accuracy||0)}m`:body.location;
+    document.getElementById("locChip").textContent="📍 "+label;
+    say("sys","Trip started · "+label+" · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));
+    const r=await api("start-trip",body);
+    renderState(r);
+    say("sys",position?"🛰 Bright Data collection started in the background. Results will update automatically.":`🛰 Bright Data: ${r.candidates} candidate places loaded (${r.modes.brightdata})`);
+    this.startNearbyPolling();
+    say("agent","Hey! I'm your Greedy Trip agent. No itinerary today — I'll just keep finding your single best next move.");
+    this.phase="interview"; this.qIndex=0;
+    setTimeout(()=>say("agent",this.questions[0]),600);
+  },
+
+  async refreshLocation(position){
+    document.getElementById("locChip").textContent=`📍 ${position.latitude.toFixed(4)}, ${position.longitude.toFixed(4)} ±${Math.round(position.accuracy||0)}m`;
+    const r=await api("location-refresh",{position,radius:2000});
+    renderState(r);
+  },
+
+  startNearbyPolling(){
+    clearInterval(this.nearbyPoll);
+    const poll=async()=>{
+      if(!this.tripStarted||document.hidden)return;
+      try{
+        const r=await apiGet(`nearby-status?user_id=${encodeURIComponent(USER)}`);
+        renderState(r);
+        const version=r.nearby&&r.nearby.version||0;
+        if(version>this.lastNearbyVersion){
+          this.lastNearbyVersion=version;
+          say("sys",`🛰 Nearby data updated: ${r.nearby.quality&&r.nearby.quality.place_count||0} live places · ${r.nearby.quality&&r.nearby.quality.category_count||0} categories.`);
+          if(this.waitingForLive){this.waitingForLive=false;await this.recommend();}
+        }
+      }catch(error){console.warn("nearby-status:",error.message);}
+    };
+    poll();
+    this.nearbyPoll=setInterval(poll,2000);
+  },
+
+  submitText(){
+    const inp=document.getElementById("textIn"); const t=inp.value.trim(); if(!t)return;
+    inp.value=""; say("user",t); this.handle(t);
+  },
+  toggleMic(){ VoiceIO.toggle(); },
+
+  async handle(t){
+    if(this.phase==="interview"){
+      const r=await api("interview",{qIndex:this.qIndex,text:t});
+      renderState(r);
+      this.qIndex++;
+      if(this.qIndex<this.questions.length){ say("agent",this.questions[this.qIndex]); }
+      else{
+        say("sys","💾 Profile saved to Moss");
+        say("agent","Got it. Give me a second — checking what's around you right now…");
+        await this.recommend();
+      }
+      return;
+    }
+    if(this.phase==="deciding"||this.phase==="enroute"){
+      const r=await api("feedback",{place_id:this.current&&this.current.place_id,text:t,context:this.phase});
+      renderState(r); mossFlash(r.intent.notes);
+      if(this.phase==="deciding"){
+        if(r.action==="accepted"){ this.onAccepted(); return; }
+        if(r.action==="rejected"){
+          say("sys","❌ Rejected: "+this.current.name+(r.intent.notes.length?" · preferences updated in Moss":""));
+          say("agent","Understood — updating what I know about you and re-choosing right now.");
+          await this.recommend(); return;
+        }
+        say("agent","Should we go for it, or want something different? A quick 'yes' or 'no, because…' works.");
+      } else { // enroute
+        if(r.intent.notes.length){ say("agent","Noted — let me rethink your next move."); await this.recommend(); return; }
+        say("agent","On the way to "+this.current.name+". Tell me if anything changes — tired, hungry, in a hurry — and I'll adapt.");
+      }
+    }
+  },
+
+  async recommend(){
+    this.phase="thinking";
+    const [r]=await Promise.all([api("recommend"),pipeline()]);
+    renderState(r);
+    if(!r.ok&&r.reason==="live_data_loading"){
+      this.phase="waiting-live"; this.waitingForLive=true;
+      say("agent","I'm still collecting real places around your current location. I'll recommend automatically when the first live snapshot arrives.");
+      return;
+    }
+    if(!r.ok){ say("agent","Everything nearby is closed or ruled out. Try resetting the demo."); return; }
+    this.current=r.place;
+    this.renderCard(r);
+    const urgency=r.closeMins>0&&r.closeMins<60?` It closes in about ${r.closeMins} minutes, so the timing is right.`:"";
+    say("agent",`Your best next move: ${r.place.name}, ${r.place.walking_minutes} minutes away. ${r.place.desc}${urgency} Want to go?`);
+    this.phase="deciding";
+  },
+
+  renderCard(r){
+    const p=r.place, pref=r.profile;
+    const why=[];
+    if(p.category.some(c=>pref.interests.includes(c))) why.push(`matches your interest in <b>${p.category.filter(c=>pref.interests.includes(c)).join(" + ")}</b>`);
+    if(pref.touristy_preference!=="neutral"&&p.touristy_score<=0.3) why.push("<b>not touristy</b> — you asked me to avoid that");
+    if(pref.crowd_preference==="quiet"&&p.crowd_score<=0.4) why.push("quiet, like you wanted");
+    if(pref.current_state==="tired"&&p.seating) why.push("you can <b>sit down</b> there");
+    if(pref.current_state==="hungry"&&p.category.includes("food")) why.push("fastest good food nearby");
+    const provenance=p.provenance==="brightdata"?"Bright Data live":"cached";
+    const fetchedAt=p.fetched_at?new Date(p.fetched_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"unknown";
+    const d=document.createElement("div"); d.className="reco-card";
+    d.innerHTML=`<span class="score-pill">Greedy Score ${r.score.total}</span>
+      <div class="kicker">YOUR NEXT MOVE</div><h3>${p.name}</h3>
+      <div class="meta">🚶 ${p.walking_minutes} min · ${p.price_level===0?"Free":"$".repeat(p.price_level)} · ⭐ ${p.rating} · Open until ${p.closing_time}</div>
+      <div class="meta">Source: ${provenance} · fetched ${fetchedAt}</div>
+      ${p.photo?`<img class="photo" src="${p.photo}" alt="" onerror="this.remove()">`:""}
+      <div class="why"><b>Why this:</b> ${why.length?why.join("; "):p.desc}</div>
+      <div class="btns"><button class="btn-go" onclick="app.accept()">Go Here</button>
+      <button class="btn-no" onclick="app.rejectBtn()">Not for me</button></div>`;
+    chat.appendChild(d); chat.scrollTop=chat.scrollHeight;
+  },
+
+  async accept(){
+    if(this.phase!=="deciding")return;
+    const r=await api("feedback",{place_id:this.current.place_id,action:"accepted"});
+    renderState(r); this.onAccepted();
+  },
+  onAccepted(){
+    say("sys","✅ Destination set: "+this.current.name);
+    say("agent",`Great choice. Head ${this.current.walking_minutes} minutes toward ${this.current.name} — I'll keep watching things and speak up only if something changes.`);
+    this.phase="enroute";
+  },
+  rejectBtn(){ say("user","Not for me."); say("agent","No problem — tell me why, so I get smarter? Or I'll just pick differently."); },
+
+  /* -------- demo controls (simulated GPS per doc §9.2) -------- */
+  async simulateArrival(){
+    if(!this.current){say("sys","Start a trip first.");return;}
+    document.getElementById("locChip").textContent="📍 Near "+this.current.name;
+    say("sys","📍 GPS update: you've arrived at "+this.current.name);
+    if(this.phase==="enroute"){
+      const r=await api("feedback",{place_id:this.current.place_id,action:"accepted"});
+      renderState(r);
+      say("agent",`Hope you enjoyed ${this.current.name}! Whenever you're ready, here's your next move…`);
+    }
+    await this.recommend();
+  },
+  async simulateClosure(){
+    if(!this.current){say("sys","Start a trip first.");return;}
+    const name=this.current.name;
+    const r=await api("refresh-place",{place_id:this.current.place_id,simulate_closed:true});
+    renderState(r);
+    say("sys","🛰 Bright Data re-check → "+name+": CLOSED today");
+    say("agent",`Heads up — ${name} is unexpectedly closed today. Don't worry, I already found your next best option.`);
+    await this.recommend();
+  },
+
+  async endTrip(){
+    if(!this.tripStarted)return;
+    this.tripStarted=false;
+    this.waitingForLive=false;
+    if(this.locationController)this.locationController.stop();
+    clearInterval(this.nearbyPoll);
+    this.nearbyPoll=null;
+    const r=await api("end-trip");
+    this.phase="ended";
+    document.getElementById("inputBar").style.display="none";
+    say("sys",r.pushed?"Trip ended · Moss synced":"Trip ended · local memory saved");
+  }
+};
+
+VoiceIO.init();
+document.addEventListener("visibilitychange",()=>{
+  if(!app.tripStarted||!app.gpsMode||!app.locationController)return;
+  if(document.hidden)app.locationController.stop();
+  else app.locationController.start(position=>app.refreshLocation(position),error=>app.locationFailed(error)).catch(error=>app.locationFailed(error));
+});
+window.addEventListener("beforeunload",()=>{
+  if(app.locationController)app.locationController.stop();
+  clearInterval(app.nearbyPoll);
+});
+</script>
+</body>
+</html>
